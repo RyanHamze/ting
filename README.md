@@ -13,7 +13,26 @@ power-quality sensors.
 > ⚠️ **Unofficial.** Not affiliated with or endorsed by Whisker Labs. It talks
 > to Ting's undocumented cloud API, which can change at any time. **Keep the
 > official Ting app and its notifications enabled** — do not rely on this as
-> your only fire-hazard alert.
+> your only fire-hazard alert. See the [Disclaimer](#disclaimer).
+
+## Disclaimer
+
+**This is an unofficial, independent project. It is NOT the official Ting app,
+and it is NOT affiliated with, authorized by, endorsed by, or sponsored by
+Whisker Labs, Inc.** "Ting" and "Whisker Labs" are trademarks of their
+respective owners and are used here only to describe compatibility.
+
+This software is provided **for educational and personal use only**, **"AS IS"
+and without warranty of any kind**. It relies on an undocumented cloud API that
+may change or stop working at any time. To the fullest extent permitted by law,
+the author accepts **no liability** for any loss, damage, injury, data loss,
+account lockout, missed or incorrect alerts, or any other harm arising from the
+use of (or inability to use) this software. You use it entirely **at your own
+risk**. See the [LICENSE](LICENSE) and [DISCLAIMER.md](DISCLAIMER.md).
+
+**Safety:** Ting is a fire-safety device. Do **not** treat this integration as a
+safety system. Keep the official Ting app installed with notifications enabled,
+and keep working smoke/fire alarms in your home.
 
 ## Status
 
