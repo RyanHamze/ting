@@ -51,6 +51,17 @@ python scripts/ting_auth_probe.py
 > ⚠️ Too many failed sign-ins can lock your Ting app account. Don't run the
 > probe (or retry setup) in a loop with a wrong password.
 
+To avoid re-typing credentials when running the probes repeatedly, set them for
+the current terminal session only (PowerShell) — they clear when you close it
+and are never saved to disk or history:
+
+```powershell
+.\scripts\ting_env.ps1
+```
+
+The probes also read `TING_EMAIL` / `TING_PASSWORD` if you prefer to set those
+yourself.
+
 ## How it works
 
 Authentication is AWS Cognito (SRP — the password is never sent). Device and
