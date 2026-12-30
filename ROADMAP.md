@@ -3,10 +3,11 @@
 Functions are added and tested one at a time **before** wiring the integration
 into Home Assistant. Rough order:
 
-### Phase 1 — Auth (talk to the cloud)
-- [ ] `auth/srp.py` — Cognito SRP-6a math (A, key, signature, timestamp)
-- [ ] `auth/cognito.py` — InitiateAuth / RespondToAuthChallenge / GetUser / refresh
-- [ ] Standalone probe script to confirm sign-in and fetch `user_id` + `api_key`
+### Phase 1 — Auth (talk to the cloud)  ✅ code in; needs a live test run
+- [x] `auth/srp.py` — Cognito SRP-6a math (A, key, signature, timestamp)
+- [x] `auth/cognito.py` — InitiateAuth / RespondToAuthChallenge / GetUser / refresh
+- [x] `scripts/ting_auth_probe.py` — standalone probe for sign-in + `user_id`/`api_key`
+- [ ] **Live test:** run the probe with real credentials (owner does this locally)
 
 ### Phase 2 — REST data
 - [ ] `api.py` — `GET Users`, `conditions`, `Notifications/history`
