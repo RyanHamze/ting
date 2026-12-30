@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# Secrets / local probes — never commit credentials or tokens
+secrets/
+*.secret
+ting-token*
+*-token
+.vscode/
+.idea/
+.DS_Store

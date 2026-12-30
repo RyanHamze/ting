@@ -1,0 +1,13 @@
+{
+  "domain": "ting",
+  "name": "Ting (Whisker Labs)",
+  "codeowners": ["@RyanHamze"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/RyanHamze/ting",
+  "integration_type": "hub",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/RyanHamze/ting/issues",
+  "requirements": ["msgpack>=1.0.0"],
+  "version": "0.1.0"
+}
