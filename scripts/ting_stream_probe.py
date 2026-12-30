@@ -33,6 +33,13 @@ try:
 except ImportError:
     sys.exit("msgpack is required: pip install msgpack")
 
+# Windows consoles often default to cp1252 and choke on ✅/⚠️; force UTF-8.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 _ROOT = Path(__file__).resolve().parent.parent / "custom_components" / "ting"
 for _name, _path in (("ting", _ROOT), ("ting.auth", _ROOT / "auth")):
     _pkg = types.ModuleType(_name)
