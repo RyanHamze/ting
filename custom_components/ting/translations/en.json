@@ -13,8 +13,8 @@
         "title": "Re-authenticate Ting",
         "description": "Your Ting sign-in needs to be renewed.",
         "data": {
-          "username": "Email",
-          "password": "Password"
+          "username": "[%key:component::ting::config::step::user::data::username%]",
+          "password": "[%key:component::ting::config::step::user::data::password%]"
         }
       }
     },
