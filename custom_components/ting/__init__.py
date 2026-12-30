@@ -1,19 +1,37 @@
-"""The Ting (Whisker Labs) integration.
-
-Skeleton only for now. Platforms and the data coordinator are added in later
-phases (see ROADMAP.md). Kept importable so the component loads cleanly.
-"""
+"""The Ting (Whisker Labs) integration."""
 
 from __future__ import annotations
 
-# Platforms this integration will set up once their modules exist.
-# PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
 
-# async def async_setup_entry(hass, entry) -> bool:
-#     """Set up Ting from a config entry."""
-#     ...
-#     return True
+from .coordinator import TingConfigEntry, TingCoordinator
 
-# async def async_unload_entry(hass, entry) -> bool:
-#     """Unload a Ting config entry."""
-#     ...
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.EVENT,
+    Platform.SENSOR,
+]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: TingConfigEntry) -> bool:
+    """Set up Ting from a config entry."""
+    coordinator = TingCoordinator(hass, entry)
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_reload_on_options))
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: TingConfigEntry) -> bool:
+    """Unload a Ting config entry."""
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await entry.runtime_data.async_shutdown()
+    return unloaded
+
+
+async def _reload_on_options(hass: HomeAssistant, entry: TingConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)

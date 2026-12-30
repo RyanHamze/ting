@@ -1,0 +1,81 @@
+# Ting — ready-made Lovelace view
+#
+# A drop-in dashboard view for one Ting sensor. Add it in Home Assistant via
+# Settings -> Dashboards -> (your dashboard) -> Edit -> Raw configuration editor,
+# pasting the `views:` entry below, OR create a new YAML-mode dashboard from it.
+#
+# Replace `ting_gym` everywhere with your device's entity slug. Find it under
+# Settings -> Devices & services -> Ting -> your device; the entities are named
+# like `sensor.<device>_voltage`. A quick find/replace of `ting_gym` does it.
+
+title: Ting
+views:
+  - title: Ting
+    path: ting
+    icon: mdi:fire-alert
+    cards:
+      - type: heading
+        heading: Safety
+      - type: glance
+        show_name: true
+        show_state: true
+        entities:
+          - entity: binary_sensor.ting_gym_fire_hazard
+            name: Fire
+          - entity: binary_sensor.ting_gym_power_quality_hazard
+            name: Power quality
+          - entity: sensor.ting_gym_hazard_status
+            name: Status
+          - entity: binary_sensor.ting_gym_stream_connected
+            name: Live
+
+      - type: heading
+        heading: Live electrical
+
+      - type: gauge
+        entity: sensor.ting_gym_voltage
+        name: Voltage
+        unit: V
+        min: 100
+        max: 130
+        needle: true
+        severity:
+          green: 114
+          yellow: 108
+          red: 126
+
+      - type: history-graph
+        hours_to_show: 6
+        title: Voltage (6 h)
+        entities:
+          - entity: sensor.ting_gym_voltage
+            name: Voltage
+          - entity: sensor.ting_gym_voltage_hi
+            name: High
+          - entity: sensor.ting_gym_voltage_lo
+            name: Low
+
+      - type: entities
+        title: Details
+        entities:
+          - entity: sensor.ting_gym_frequency
+            name: Frequency
+          - entity: sensor.ting_gym_thd
+            name: Total harmonic distortion
+          - entity: sensor.ting_gym_outage_risk
+            name: Outage risk
+          - entity: sensor.ting_gym_outdoor_temperature
+            name: Outdoor temperature
+          - entity: sensor.ting_gym_voltage_updated
+            name: Voltage updated
+
+      - type: heading
+        heading: Alerts
+
+      - type: entities
+        title: Last alert
+        entities:
+          - entity: event.ting_gym_alert
+            name: Most recent alert
+          - entity: sensor.ting_gym_last_notification
+            name: Time

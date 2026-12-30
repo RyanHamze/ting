@@ -1,0 +1,68 @@
+blueprint:
+  name: Ting hazard alert
+  description: >
+    Send a notification when a Ting sensor reports a fire hazard or a
+    power-quality hazard. This is a convenience alert in Home Assistant — it
+    does not replace the Ting app's own safety notifications.
+  domain: automation
+  input:
+    fire_hazard:
+      name: Fire hazard sensor
+      description: The Ting "Fire hazard" binary sensor.
+      selector:
+        entity:
+          filter:
+            integration: ting
+            domain: binary_sensor
+    power_hazard:
+      name: Power quality hazard sensor
+      description: The Ting "Power quality hazard" binary sensor.
+      selector:
+        entity:
+          filter:
+            integration: ting
+            domain: binary_sensor
+    notify_target:
+      name: Notify service
+      description: The notify service to call (e.g. notify.mobile_app_your_phone).
+      selector:
+        text:
+
+mode: queued
+max: 5
+
+trigger:
+  - platform: state
+    entity_id: !input fire_hazard
+    to: "on"
+    id: fire
+  - platform: state
+    entity_id: !input power_hazard
+    to: "on"
+    id: power
+
+action:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: fire
+        sequence:
+          - service: !input notify_target
+            data:
+              title: "🔥 Ting fire hazard"
+              message: >
+                {{ trigger.to_state.attributes.friendly_name }} is reporting a
+                FIRE HAZARD. Check the Ting app immediately.
+              data:
+                push:
+                  interruption-level: critical
+      - conditions:
+          - condition: trigger
+            id: power
+        sequence:
+          - service: !input notify_target
+            data:
+              title: "⚡ Ting power quality hazard"
+              message: >
+                {{ trigger.to_state.attributes.friendly_name }} is reporting a
+                power-quality hazard. See the Ting app for details.

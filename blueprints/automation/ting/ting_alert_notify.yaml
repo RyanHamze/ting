@@ -1,0 +1,41 @@
+blueprint:
+  name: Ting alert notification
+  description: >
+    Notify whenever a Ting sensor fires any alert (power outage, sag/swell,
+    weather, etc.) via its Alert event entity.
+  domain: automation
+  input:
+    alert_event:
+      name: Ting alert event entity
+      description: The Ting "Alert" event entity.
+      selector:
+        entity:
+          filter:
+            integration: ting
+            domain: event
+    notify_target:
+      name: Notify service
+      description: The notify service to call (e.g. notify.mobile_app_your_phone).
+      selector:
+        text:
+
+mode: queued
+max: 10
+
+trigger:
+  - platform: state
+    entity_id: !input alert_event
+
+condition:
+  - condition: template
+    value_template: "{{ trigger.to_state.state not in ['unknown', 'unavailable', ''] }}"
+
+action:
+  - service: !input notify_target
+    data:
+      title: >
+        Ting: {{ trigger.to_state.attributes.event_type | replace('_', ' ') | title }}
+      message: >
+        {{ trigger.to_state.attributes.title
+           or trigger.to_state.attributes.message
+           or 'A Ting alert was received.' }}

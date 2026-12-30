@@ -1,0 +1,78 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect your Ting account",
+        "description": "Sign in with the email and password for the Ting (Whisker Labs) app. Too many failed sign-ins can lock your Ting account, so check the password is correct.",
+        "data": {
+          "username": "Email",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Ting",
+        "description": "Your Ting sign-in needs to be renewed.",
+        "data": {
+          "username": "Email",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid email or password.",
+      "cannot_connect": "Could not reach the Ting service. Try again.",
+      "unknown": "Unexpected error. Check the logs."
+    },
+    "abort": {
+      "already_configured": "This Ting account is already set up.",
+      "wrong_account": "Those credentials are for a different Ting account.",
+      "reauth_successful": "Re-authentication was successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ting options",
+        "data": {
+          "scan_interval": "Status poll interval (seconds)",
+          "voltage_publish_interval": "Live voltage update interval (seconds)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "voltage": { "name": "Voltage" },
+      "voltage_hi": { "name": "Voltage high" },
+      "voltage_lo": { "name": "Voltage low" },
+      "frequency": { "name": "Frequency" },
+      "thd": { "name": "Total harmonic distortion" },
+      "hazard_status": {
+        "name": "Hazard status",
+        "state": {
+          "no_hazards": "No hazards",
+          "learning": "Learning",
+          "reviewed_not_fire": "Reviewed, not a fire",
+          "elevated_suspicious": "Elevated / suspicious",
+          "power_quality_hazard": "Power quality hazard",
+          "fire_hazard": "Fire hazard",
+          "unknown": "Unknown"
+        }
+      },
+      "outage_risk": { "name": "Outage risk" },
+      "outdoor_temperature": { "name": "Outdoor temperature" },
+      "last_notification": { "name": "Last notification" },
+      "voltage_updated": { "name": "Voltage updated" }
+    },
+    "binary_sensor": {
+      "fire_hazard": { "name": "Fire hazard" },
+      "power_quality_hazard": { "name": "Power quality hazard" },
+      "learning_mode": { "name": "Learning mode" },
+      "frozen_pipe_risk": { "name": "Frozen pipe risk" },
+      "stream_connected": { "name": "Live stream connected" }
+    },
+    "event": {
+      "alert": { "name": "Alert" }
+    }
+  }
+}

@@ -9,25 +9,39 @@ into Home Assistant. Rough order:
 - [x] `scripts/ting_auth_probe.py` — standalone probe for sign-in + `user_id`/`api_key`
 - [ ] **Live test:** run the probe with real credentials (owner does this locally)
 
-### Phase 2 — REST data
-- [ ] `api.py` — `GET Users`, `conditions`, `Notifications/history`
-- [ ] Hazard-state derivation + notification parsing
-- [ ] Probe script dumping devices, hazards, conditions, notifications
+### Phase 2 — REST data  ✅ code in
+- [x] `api.py` — `GET Users`, `conditions`, `Notifications/history`
+- [x] Hazard-state derivation + notification parsing (`api.py`, `models.py`)
+- [x] Defensive parsing — every field looked up by key with fallbacks
+- [ ] **Live test:** dump devices, hazards, conditions, notifications
 
-### Phase 3 — Live stream
-- [ ] `signalr.py` — MessagePack hub framing + handshake
-- [ ] `decode.py` — comboBinaryData / categorical → voltage, freq, THD
-- [ ] Publish throttle (~every few seconds)
+### Phase 3 — Live stream  ✅ code in
+- [x] `signalr.py` — MessagePack hub framing + handshake
+- [x] `decode.py` — comboBinaryData / categorical → voltage, freq, THD
+- [x] `stream.py` — one session per sensor, reconnect/back-off, never releases the shared stream
+- [x] Publish throttle (`coordinator.py`, configurable)
+- [ ] **Live test:** confirm live voltage flows in
 
-### Phase 4 — Home Assistant wiring
-- [ ] `const.py`, `manifest.json` (done: skeleton)
-- [ ] `coordinator.py` — merge REST poll + live stream
-- [ ] `config_flow.py` — email/password sign-in
-- [ ] `sensor.py` / `binary_sensor.py` / `event.py`
-- [ ] `__init__.py` setup/unload, options flow
-- [ ] HACS packaging, tests
+### Phase 4 — Home Assistant wiring  ✅ code in
+- [x] `const.py`, `manifest.json`
+- [x] `coordinator.py` — merge REST poll + live stream
+- [x] `config_flow.py` — email/password sign-in, reauth, options
+- [x] `entity.py`, `sensor.py`, `binary_sensor.py`, `event.py`
+- [x] `__init__.py` setup/unload, options reload, `diagnostics.py`
+- [x] `strings.json` + `translations/en.json`, HACS packaging
+- [ ] Install in Home Assistant and verify entities
 
-### Safety / account care (throughout)
-- [ ] One sign-in at a time, per-hour cap, HOLD after a refused password
-- [ ] Prefer refresh token; password only when refresh is rejected
-- [ ] Never log email / password / tokens
+### Advanced — view & align  ✅ code in
+- [x] `dashboards/ting-dashboard.yaml` — ready-made Lovelace view (gauge, history, alerts)
+- [x] `blueprints/automation/ting/ting_hazard_alert.yaml` — fire / power-quality push
+- [x] `blueprints/automation/ting/ting_alert_notify.yaml` — any-alert push
+
+### Safety / account care (throughout)  ✅
+- [x] One sign-in at a time (single-flight lock), per-hour cap, HOLD → HA reauth after a refused password
+- [x] Prefer refresh token; password only when refresh is rejected
+- [x] Never log email / password / tokens; diagnostics redact all secrets
+
+### Still to do
+- [ ] Live end-to-end test in Home Assistant with a real account
+- [ ] Unit tests for `srp`, `decode`, `signalr`, `api` parsing
+- [ ] Tighten field names once confirmed against live API responses
