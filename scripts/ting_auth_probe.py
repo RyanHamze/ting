@@ -22,17 +22,24 @@ import asyncio
 import getpass
 import os
 import sys
+import types
 from pathlib import Path
 
-# Make the `ting` package importable when run from the repo root.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "custom_components"))
-
 try:
-    import aiohttp
+    import aiohttp  # noqa: F401
 except ImportError:
     sys.exit("aiohttp is required: pip install aiohttp")
 
-from ting.auth import CognitoClient, CognitoError  # noqa: E402
+# Load ONLY the auth modules, without running the package __init__.py files
+# (the real ones import Home Assistant, which isn't installed here). We register
+# lightweight stand-in packages so the modules' relative imports still resolve.
+_ROOT = Path(__file__).resolve().parent.parent / "custom_components" / "ting"
+for _name, _path in (("ting", _ROOT), ("ting.auth", _ROOT / "auth")):
+    _pkg = types.ModuleType(_name)
+    _pkg.__path__ = [str(_path)]
+    sys.modules[_name] = _pkg
+
+from ting.auth.cognito import CognitoClient, CognitoError  # noqa: E402
 
 
 def _mask(value: str | None, show: bool) -> str:
