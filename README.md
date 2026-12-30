@@ -10,12 +10,11 @@ power-quality sensors.
 
 ## Status
 
-🚧 **Code complete, not yet live-tested.** The full integration is written
-(auth, REST, live stream, Home Assistant entities, dashboard and blueprints)
-and passes syntax/JSON/YAML checks, but it has **not yet been run against a
-real Ting account**. Field names in the REST responses are parsed defensively
-and may need tightening once confirmed against live data. See
-[ROADMAP.md](ROADMAP.md).
+✅ **Data layer validated against a real account.** Cognito sign-in, the REST
+API (devices, hazard status, temperature, outage risk, notifications), and the
+live SignalR voltage stream have all been confirmed end-to-end with the probe
+scripts. Remaining: install in Home Assistant and verify the entities in a
+running instance. See [ROADMAP.md](ROADMAP.md).
 
 ## What it does
 

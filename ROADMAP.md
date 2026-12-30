@@ -7,20 +7,23 @@ into Home Assistant. Rough order:
 - [x] `auth/srp.py` — Cognito SRP-6a math (A, key, signature, timestamp)
 - [x] `auth/cognito.py` — InitiateAuth / RespondToAuthChallenge / GetUser / refresh
 - [x] `scripts/ting_auth_probe.py` — standalone probe for sign-in + `user_id`/`api_key`
-- [ ] **Live test:** run the probe with real credentials (owner does this locally)
+- [x] **Live test:** signed in against a real account ✅
 
 ### Phase 2 — REST data  ✅ code in
 - [x] `api.py` — `GET Users`, `conditions`, `Notifications/history`
 - [x] Hazard-state derivation + notification parsing (`api.py`, `models.py`)
 - [x] Defensive parsing — every field looked up by key with fallbacks
-- [ ] **Live test:** dump devices, hazards, conditions, notifications
+- [x] **Live test:** confirmed against real responses; parsing aligned to the
+      real schema (fireHazardStatus, site isPowerQualityHazard, site-keyed
+      temperature/outage risk, hasFrozenPipe, sentUtc/eventTimestampLocal) ✅
 
 ### Phase 3 — Live stream  ✅ code in
 - [x] `signalr.py` — MessagePack hub framing + handshake
 - [x] `decode.py` — comboBinaryData / categorical → voltage, freq, THD
 - [x] `stream.py` — one session per sensor, reconnect/back-off, never releases the shared stream
 - [x] Publish throttle (`coordinator.py`, configurable)
-- [ ] **Live test:** confirm live voltage flows in
+- [x] Fixed a subscribe deadlock (concurrent socket reader) found in live testing
+- [x] **Live test:** live voltage (~124 V) and frequency (~60.03 Hz) decoded ✅
 
 ### Phase 4 — Home Assistant wiring  ✅ code in
 - [x] `const.py`, `manifest.json`
