@@ -1,81 +1,135 @@
-# Ting — ready-made Lovelace view
+# Example Ting dashboard for Home Assistant.
 #
-# A drop-in dashboard view for one Ting sensor. Add it in Home Assistant via
-# Settings -> Dashboards -> (your dashboard) -> Edit -> Raw configuration editor,
-# pasting the `views:` entry below, OR create a new YAML-mode dashboard from it.
+# This is a STANDALONE example. It never overrides your existing dashboards
+# (including the built-in Energy dashboard). Two ways to use it:
 #
-# Replace `ting_gym` everywhere with your device's entity slug. Find it under
-# Settings -> Devices & services -> Ting -> your device; the entities are named
-# like `sensor.<device>_voltage`. A quick find/replace of `ting_gym` does it.
+#   A) Settings -> Dashboards -> Add dashboard -> New dashboard from scratch,
+#      then open it -> Edit -> (three-dot menu) -> Raw configuration editor,
+#      and paste the "views:" block below.
+#   B) Copy individual cards into any dashboard you already have.
+#
+# IMPORTANT: replace the entity IDs below with your own. Home Assistant derives
+# them from your device and site names, so your prefix will differ (e.g.
+# sensor.basement_ting_whisker_labs_voltage, or sensor.<your_site>_frequency).
+# Find yours in Developer Tools -> Template with:
+#   {{ integration_entities('ting') }}
+#
+# Frequency and outdoor temperature are disabled by default in the integration;
+# enable them under Settings -> Devices & services -> Ting -> entities if you
+# want those cards to show data.
 
-title: Ting
 views:
   - title: Ting
     path: ting
     icon: mdi:fire-alert
     cards:
-      - type: heading
-        heading: Safety
-      - type: glance
-        show_name: true
-        show_state: true
-        entities:
-          - entity: binary_sensor.ting_gym_fire_hazard
-            name: Fire
-          - entity: binary_sensor.ting_gym_power_quality_hazard
-            name: Power quality
-          - entity: sensor.ting_gym_hazard_status
-            name: Status
-          - entity: binary_sensor.ting_gym_stream_connected
-            name: Live
+      - type: markdown
+        content: >
+          ## Ting - Whisker Labs electrical-fire and power-quality monitor
 
-      - type: heading
-        heading: Live electrical
+      - type: glance
+        title: Status and connectivity
+        columns: 2
+        entities:
+          - entity: sensor.ting_hazard_status
+            name: Hazard
+          - entity: binary_sensor.ting_live_stream_connected
+            name: Live stream
+          - entity: binary_sensor.ting_fire_hazard
+            name: Fire hazard
+          - entity: binary_sensor.ting_power_quality_hazard
+            name: Power quality
+
+      - type: horizontal-stack
+        cards:
+          - type: gauge
+            entity: sensor.ting_voltage
+            name: Voltage
+            unit: V
+            min: 110
+            max: 130
+            needle: true
+            severity:
+              green: 114
+              yellow: 126
+              red: 128
+          - type: gauge
+            entity: sensor.ting_frequency
+            name: Frequency
+            unit: Hz
+            min: 59.5
+            max: 60.5
+            needle: true
+            severity:
+              green: 59.8
+              yellow: 60.2
+              red: 60.3
 
       - type: gauge
-        entity: sensor.ting_gym_voltage
-        name: Voltage
-        unit: V
-        min: 100
-        max: 130
-        needle: true
+        entity: sensor.ting_outage_risk
+        name: Outage risk
+        unit: "%"
+        min: 0
+        max: 100
         severity:
-          green: 114
-          yellow: 108
-          red: 126
+          green: 0
+          yellow: 40
+          red: 70
 
       - type: history-graph
+        title: Voltage and frequency (6 h)
         hours_to_show: 6
-        title: Voltage (6 h)
         entities:
-          - entity: sensor.ting_gym_voltage
+          - entity: sensor.ting_voltage
             name: Voltage
-          - entity: sensor.ting_gym_voltage_hi
-            name: High
-          - entity: sensor.ting_gym_voltage_lo
-            name: Low
-
-      - type: entities
-        title: Details
-        entities:
-          - entity: sensor.ting_gym_frequency
+          - entity: sensor.ting_frequency
             name: Frequency
-          - entity: sensor.ting_gym_thd
-            name: Total harmonic distortion
-          - entity: sensor.ting_gym_outage_risk
-            name: Outage risk
-          - entity: sensor.ting_gym_outdoor_temperature
-            name: Outdoor temperature
-          - entity: sensor.ting_gym_voltage_updated
-            name: Voltage updated
-
-      - type: heading
-        heading: Alerts
 
       - type: entities
-        title: Last alert
+        title: Raw readings
         entities:
-          - entity: event.ting_gym_alert
+          - entity: sensor.ting_voltage
+            name: Voltage
+          - entity: sensor.ting_frequency
+            name: Frequency
+          - entity: sensor.ting_outage_risk
+            name: Outage risk
+          - entity: sensor.ting_outdoor_temperature
+            name: Outdoor temperature
+          - entity: sensor.ting_hazard_status
+            name: Hazard status
+          - entity: binary_sensor.ting_learning_mode
+            name: Learning mode
+          - entity: binary_sensor.ting_live_stream_connected
+            name: Live stream connected
+          - entity: sensor.ting_last_notification
+            name: Last notification
+
+      - type: statistics-graph
+        title: Voltage history (7 days)
+        period: hour
+        days_to_show: 7
+        stat_types:
+          - mean
+          - min
+          - max
+        entities:
+          - sensor.ting_voltage
+
+      - type: statistics-graph
+        title: Outage risk and temperature (7 days)
+        period: hour
+        days_to_show: 7
+        stat_types:
+          - mean
+        entities:
+          - sensor.ting_outage_risk
+          - sensor.ting_outdoor_temperature
+
+      - type: entities
+        title: Alerts
+        entities:
+          - entity: event.ting_alert
             name: Most recent alert
-          - entity: sensor.ting_gym_last_notification
-            name: Time
+          - entity: sensor.ting_last_notification
+            name: Last notification time

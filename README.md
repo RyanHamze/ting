@@ -3,6 +3,13 @@
 A Home Assistant custom integration for **Whisker Labs Ting** electrical-fire /
 power-quality sensors.
 
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![Validate](https://github.com/RyanHamze/ting/actions/workflows/validate.yml/badge.svg)](https://github.com/RyanHamze/ting/actions/workflows/validate.yml)
+[![GitHub release](https://img.shields.io/github/v/release/RyanHamze/ting?include_prereleases&sort=semver)](https://github.com/RyanHamze/ting/releases)
+[![License: MIT](https://img.shields.io/github/license/RyanHamze/ting)](LICENSE)
+
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=RyanHamze&repository=ting&category=integration)
+
 > ⚠️ **Unofficial.** Not affiliated with or endorsed by Whisker Labs. It talks
 > to Ting's undocumented cloud API, which can change at any time. **Keep the
 > official Ting app and its notifications enabled** — do not rely on this as
@@ -34,8 +41,30 @@ running instance. See [ROADMAP.md](ROADMAP.md).
 3. **Settings → Devices & services → Add integration → Ting**, and sign in with
    your Ting app email and password.
 
+[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ting)
+
 Or copy `custom_components/ting/` into your HA `config/custom_components/` folder
 and restart.
+
+## Dashboard
+
+An example dashboard is in [`dashboards/ting-dashboard.yaml`](dashboards/ting-dashboard.yaml):
+gauges, live voltage/frequency graphs, raw readings, long-term history and
+alerts. It is a **standalone example you copy in** — the integration never
+creates or overrides any of your dashboards (including the built-in Energy
+dashboard). Paste the cards into a new dashboard, or into any existing one, and
+replace the entity IDs with your own (Home Assistant names them from your device
+and site, so yours will differ).
+
+## Can I control the Ting from Home Assistant?
+
+No — this is a **read-only** integration, like every other community Ting
+project. Ting's cloud exposes status only; there is no known API to toggle
+**learning mode** (it is automatic — the sensor re-baselines itself after power
+events) or to change device settings. Account notification preferences still
+live in the official Ting app. What you *can* do is react to Ting in HA with
+automations (notify, TTS, turn on a light on a hazard) — see the
+[`blueprints/`](blueprints/).
 
 ## Test auth first (recommended)
 
