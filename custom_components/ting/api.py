@@ -25,11 +25,10 @@ from .models import DeviceState, HazardStatus, TingNotification
 log = logging.getLogger(__name__)
 
 # Keys that may carry each value, tried in order (vendor has renamed some).
-_SERIAL_KEYS = ("serialNumber", "serial", "stationId", "StationId", "id", "deviceId")
+_SERIAL_KEYS = ("serialNumber", "serial", "stationId", "StationId", "deviceId")
 _NAME_KEYS = ("name", "label", "friendlyName", "nickname", "siteName")
-_FW_KEYS = ("firmwareVersion", "firmware", "fwVersion")
-_EFH_KEYS = ("efhStatus", "fireHazardStatus", "hazardStatus")
-_UFH_KEYS = ("ufhStatus", "upstreamFireHazardStatus")
+_FW_KEYS = ("version", "firmwareVersion", "firmware", "fwVersion")
+_HEALTHY = ("no_hazards", "ok", "normal", "none", "nohazards", "no hazards detected")
 
 
 class TingApiError(Exception):
@@ -62,50 +61,89 @@ def _as_list(payload: Any, *keys: str) -> list[dict[str, Any]]:
     return []
 
 
-def hazard_from(record: dict[str, Any]) -> HazardStatus:
-    efh = _first(record, _EFH_KEYS)
-    ufh = _first(record, _UFH_KEYS)
-    efh_s = str(efh).strip().lower() if efh is not None else None
-    ufh_s = str(ufh).strip().lower() if ufh is not None else None
-    learning = bool(record.get("learningMode") or record.get("isLearning")
-                    or "learning" in (efh_s or ""))
-    is_fire = any("fire" in s and "not" not in s for s in (efh_s, ufh_s) if s)
+def _status_str(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    return text or None
+
+
+def _by_site(mapping: Any, site_id: str) -> float | None:
+    """Look up a site-keyed value (JSON keys are strings; ids may be ints)."""
+    if not isinstance(mapping, dict):
+        return None
+    for key in (site_id, str(site_id)):
+        if key in mapping:
+            return number(mapping[key])
+    try:
+        return number(mapping[int(site_id)])
+    except (ValueError, TypeError, KeyError):
+        return None
+
+
+def hazard_from(device: dict[str, Any], *, power_quality: bool = False) -> HazardStatus:
+    """Derive hazard state from a device record's ``fireHazardStatus`` block.
+
+    Real shape (see PROTOCOL.md):
+      device.isFire (bool)
+      device.fireHazardStatus = {learningMode, message,
+          efhStatus: {status, level, message}, ufhStatus: {status, level}}
+    ``status`` is null when healthy; ``message`` reads "No Hazards Detected".
+    """
+    fhs = device.get("fireHazardStatus")
+    fhs = fhs if isinstance(fhs, dict) else {}
+    efh = fhs.get("efhStatus") if isinstance(fhs.get("efhStatus"), dict) else {}
+    ufh = fhs.get("ufhStatus") if isinstance(fhs.get("ufhStatus"), dict) else {}
+
+    efh_s = _status_str(efh.get("status"))
+    ufh_s = _status_str(ufh.get("status"))
+    learning = bool(fhs.get("learningMode") or device.get("learningMode"))
+    message = fhs.get("message") or efh.get("message")
+    is_fire = bool(device.get("isFire")) or any(
+        s and "fire" in s and "not" not in s for s in (efh_s, ufh_s))
+    had_block = bool(fhs) or "isFire" in device
 
     if is_fire:
         overall = "fire_hazard"
-    elif any(s and "power" in s for s in (efh_s, ufh_s)):
+    elif power_quality:
         overall = "power_quality_hazard"
-    elif any(s and ("elevated" in s or "suspicious" in s) for s in (efh_s, ufh_s)):
+    elif any(s and ("elevated" in s or "suspicious" in s or "warn" in s) for s in (efh_s, ufh_s)):
         overall = "elevated_suspicious"
+    elif any(s and ("not_fire" in s or "notfire" in s or "reviewed" in s) for s in (efh_s, ufh_s)):
+        overall = "reviewed_not_fire"
     elif learning:
         overall = "learning"
-    elif efh_s and ("not_fire" in efh_s or "reviewed" in efh_s):
-        overall = "reviewed_not_fire"
-    elif efh_s in ("no_hazards", "ok", "normal", "none") or ufh_s in ("no_hazards", "ok", "normal", "none"):
+    elif had_block:
+        # A block is present, no active status -> healthy.
         overall = "no_hazards"
     else:
-        overall = "no_hazards" if efh_s or ufh_s else "unknown"
+        overall = "unknown"
 
     return HazardStatus(
         overall=overall, efh_status=efh_s, ufh_status=ufh_s,
-        efh_level=number(record.get("efhLevel") or record.get("fireHazardLevel")),
-        ufh_level=number(record.get("ufhLevel")),
-        learning_mode=learning, is_fire=is_fire,
+        efh_level=number(efh.get("level")), ufh_level=number(ufh.get("level")),
+        learning_mode=learning, is_fire=is_fire, power_quality=power_quality,
+        message=(str(message) if message else None),
     )
 
 
 def notification_from(record: dict[str, Any]) -> TingNotification | None:
-    ts = parse_time(_first(record, ("timestamp", "time", "createdAt", "eventTime", "date")))
-    if ts is None:
+    # eventTimestampUtc is often a bogus 0001-01-01; prefer the local event
+    # time, then the sent time. parse_time rejects the year-1 placeholder.
+    ts = parse_time(_first(record, (
+        "eventTimestampLocal", "sentUtc", "timestamp", "createdAt", "eventTime")))
+    if ts is None or ts <= 0:
         return None
     nid = str(_first(record, ("id", "notificationId", "guid", "uuid")) or ts)
-    event = str(_first(record, ("eventType", "type", "notificationType", "category")) or "unknown")
+    event = str(_first(record, ("eventType", "type", "notificationType")) or "unknown")
+    category = _first(record, ("eventCategory", "category"))
+    serial = _first(record, _SERIAL_KEYS)
     return TingNotification(
-        id=nid, serial=(str(_first(record, _SERIAL_KEYS)) if _first(record, _SERIAL_KEYS) else None),
+        id=nid, serial=(str(serial) if serial else None),
         ts_ms=ts, event_type=event,
-        category=(str(record["category"]) if record.get("category") else None),
+        category=(str(category) if category else None),
         title=(str(_first(record, ("title", "subject", "heading"))) or None),
-        message=(str(_first(record, ("message", "body", "text", "description"))) or None),
+        message=(str(_first(record, ("message", "body", "text", "description", "subtitle"))) or None),
     )
 
 
@@ -140,22 +178,35 @@ class TingApi:
             raise TingApiError(f"GET {path}: {type(err).__name__}") from None
 
     async def devices(self, user_id: str, token: str, api_key: str) -> dict[str, DeviceState]:
-        """Map of serial -> DeviceState from the user record + conditions."""
+        """Map of serial -> DeviceState from the user record + conditions.
+
+        Hazard comes from each device's ``fireHazardStatus`` plus the site's
+        ``isPowerQualityHazard``; temperature and outage risk come from
+        ``conditions`` keyed by site id.
+        """
         states: dict[str, DeviceState] = {}
         user = await self._get(API_USER.format(user_id=user_id), token, api_key)
-        for rec in _as_list(user, "devices", "sensors", "stations", "sensorList"):
+
+        # Site id -> power-quality flag (sites appear only on the user record).
+        site_pq: dict[str, bool] = {}
+        for site in _as_list(user.get("sites"), "sites"):
+            if (sid := site.get("id")) is not None:
+                site_pq[str(sid)] = bool(site.get("isPowerQualityHazard"))
+
+        for rec in _as_list(user, "devices", "sensors", "stations"):
             serial = _first(rec, _SERIAL_KEYS)
             if serial is None:
                 continue
             serial = str(serial)
+            sid = rec.get("siteId") or rec.get("locationId")
+            site_id = str(sid) if sid is not None else None
             states[serial] = DeviceState(
                 serial=serial,
                 name=(str(_first(rec, _NAME_KEYS)) if _first(rec, _NAME_KEYS) else None),
                 firmware=(str(_first(rec, _FW_KEYS)) if _first(rec, _FW_KEYS) else None),
-                site_id=(str(rec.get("siteId") or rec.get("locationId")) if rec.get("siteId") or rec.get("locationId") else None),
-                hazard=hazard_from(rec),
-                outdoor_c=number(rec.get("outdoorTemperatureC") or rec.get("outdoorTempC")),
-                outage_risk=number(rec.get("outageRisk") or rec.get("powerOutageRisk")),
+                site_id=site_id,
+                hazard=hazard_from(rec, power_quality=site_pq.get(site_id or "", False)),
+                frozen_pipe=(bool(rec.get("hasFrozenPipe")) if "hasFrozenPipe" in rec else None),
             )
 
         try:
@@ -164,19 +215,28 @@ class TingApi:
             if err.auth:
                 raise
             log.debug("conditions unavailable: %s", err)
-            conditions = None
-        for rec in _as_list(conditions, "conditions", "devices", "sensors"):
+            conditions = {}
+
+        temps = conditions.get("currentTemperatures") if isinstance(conditions, dict) else None
+        risks = conditions.get("currentOutageRisks") if isinstance(conditions, dict) else None
+
+        for rec in _as_list(conditions, "devices", "sensors"):
             serial = _first(rec, _SERIAL_KEYS)
             if serial is None:
                 continue
             state = states.setdefault(str(serial), DeviceState(serial=str(serial)))
-            state.hazard = hazard_from(rec)
-            if (t := number(rec.get("outdoorTemperatureC") or rec.get("outdoorTempC"))) is not None:
-                state.outdoor_c = t
-            if (r := number(rec.get("outageRisk") or rec.get("powerOutageRisk"))) is not None:
-                state.outage_risk = r
-            if "frozenPipe" in rec or "frozenPipeRisk" in rec:
-                state.frozen_pipe = bool(rec.get("frozenPipe") or rec.get("frozenPipeRisk"))
+            sid = rec.get("siteId") or rec.get("locationId")
+            if sid is not None:
+                state.site_id = str(sid)
+            state.hazard = hazard_from(rec, power_quality=site_pq.get(state.site_id or "", False))
+            if "hasFrozenPipe" in rec:
+                state.frozen_pipe = bool(rec.get("hasFrozenPipe"))
+
+        # Temperature / outage risk are keyed by site id.
+        for state in states.values():
+            if state.site_id:
+                state.outdoor_c = _by_site(temps, state.site_id)
+                state.outage_risk = _by_site(risks, state.site_id)
         return states
 
     async def notifications(self, user_id: str, token: str, api_key: str,

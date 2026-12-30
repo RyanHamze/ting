@@ -71,8 +71,14 @@ def parse_time(value: Any) -> int | None:
             digits = len(rest) - len(rest.lstrip("0123456789"))
             text = f"{head}.{rest[:digits][:6].ljust(6, '0')}{rest[digits:]}"
         try:
-            return to_ms(datetime.fromisoformat(text))
+            parsed = datetime.fromisoformat(text)
         except ValueError:
+            return None
+        if parsed.year < 1970:  # .NET's 0001-01-01 placeholder, etc.
+            return None
+        try:
+            return to_ms(parsed)
+        except (OSError, OverflowError, ValueError):
             return None
     return None
 

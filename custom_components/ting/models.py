@@ -33,6 +33,8 @@ class HazardStatus:
     ufh_level: float | None = None
     learning_mode: bool = False
     is_fire: bool = False
+    power_quality: bool = False
+    message: str | None = None
 
 
 @dataclass

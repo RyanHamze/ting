@@ -52,15 +52,27 @@ HAZARD_STATES = (
     "unknown",
 )
 
-# --- Notification event types seen from Ting ---
+# --- Notification event types seen from Ting (eventType field) ---
+# Open-ended: anything not listed is reported by the event entity as "unknown",
+# with the real type kept in the event attributes.
 NOTIFICATION_EVENT_TYPES = (
     "PowerOutage",
     "PowerOutageAndRestored",
     "PowerRestored",
+    "CommunityPowerOutage",
+    "CommunityPowerBrownout",
+    "CommunityPowerRestored",
+    "Brownout",
     "Sag",
     "Swell",
     "WeatherAlert",
+    "LowTemperature",
     "FireHazard",
+    "PowerQualityHazard",
     "FrozenPipe",
+    "RssiNotification",
     "unknown",
 )
+
+# --- Notification event categories (eventCategory field) ---
+NOTIFICATION_CATEGORIES = ("PowerQuality", "FireHazard", "Weather", "Device", "unknown")
