@@ -77,58 +77,21 @@ async def stream(session, serial, api_key, uid, count, seconds) -> int:
     seen = 0
     pending: dict[str, asyncio.Future] = {}
     next_id = 0
+    loop = asyncio.get_running_loop()
 
-    async def invoke(element: str):
-        nonlocal next_id
-        next_id += 1
-        inv = str(next_id)
-        fut = asyncio.get_running_loop().create_future()
-        pending[inv] = fut
-        args = [{"StationId": serial, "DataElement": element}, api_key, uid]
-        await ws.send_bytes(signalr.invocation(inv, "InitializeStreaming", args))
-        try:
-            return await asyncio.wait_for(fut, 10)
-        finally:
-            pending.pop(inv, None)
-
-    async def pinger():
-        while not ws.closed:
-            await asyncio.sleep(5)
-            if not ws.closed:
-                await ws.send_bytes(signalr.ping())
-
-    try:
-        await ws.send_bytes(signalr.HANDSHAKE)
-        reply = await ws.receive(timeout=10)
-        signalr.parse_handshake(reply.data)
-        print(f"  [{_mask(serial)}] handshake OK; subscribing…")
-        err = await invoke(decode.COMBO_ELEMENT)
-        if err is not None:
-            print(f"  [{_mask(serial)}] ❌ subscription refused: {err}")
-            return 0
-        for element in decode.CATEGORIES:
-            try:
-                await invoke(element)
-            except (TimeoutError, asyncio.TimeoutError):
-                pass
-        print(f"  [{_mask(serial)}] subscribed; waiting for readings…\n")
-
-        ping_task = asyncio.create_task(pinger())
-        deadline = asyncio.get_running_loop().time() + seconds
-        try:
-            while seen < count and asyncio.get_running_loop().time() < deadline:
-                timeout = deadline - asyncio.get_running_loop().time()
-                msg = await ws.receive(timeout=max(0.1, timeout))
-                if msg.type != aiohttp.WSMsgType.BINARY:
-                    if msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED,
-                                    aiohttp.WSMsgType.ERROR):
-                        break
-                    continue
+    # A background reader drains the socket immediately, so InitializeStreaming's
+    # completion (and the data frames) are read while invoke() awaits them.
+    async def reader() -> None:
+        nonlocal seen
+        async for msg in ws:
+            if msg.type == aiohttp.WSMsgType.BINARY:
                 for frame in signalr.decode(msg.data):
                     if frame.kind == signalr.COMPLETION and frame.invocation_id in pending:
                         f = pending[frame.invocation_id]
                         if not f.done():
                             f.set_result(frame.error)
+                    elif frame.kind == signalr.CLOSE:
+                        return
                     elif frame.kind == signalr.INVOCATION and frame.target:
                         if frame.target in decode.IGNORED_TARGETS:
                             continue
@@ -145,10 +108,66 @@ async def stream(session, serial, api_key, uid, count, seconds) -> int:
                                       f"t={r.ts_ms}")
                             elif isinstance(r, decode.Categorical):
                                 print(f"    {r.name}={r.value}")
+            elif msg.type in (aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSE,
+                              aiohttp.WSMsgType.CLOSED):
+                return
+
+    async def invoke(element: str):
+        nonlocal next_id
+        next_id += 1
+        inv = str(next_id)
+        fut = loop.create_future()
+        pending[inv] = fut
+        args = [{"StationId": serial, "DataElement": element}, api_key, uid]
+        await ws.send_bytes(signalr.invocation(inv, "InitializeStreaming", args))
+        try:
+            return await asyncio.wait_for(fut, 10)
         finally:
-            ping_task.cancel()
-            await asyncio.gather(ping_task, return_exceptions=True)
+            pending.pop(inv, None)
+
+    async def pinger():
+        while not ws.closed:
+            await asyncio.sleep(5)
+            if not ws.closed:
+                await ws.send_bytes(signalr.ping())
+
+    def _fail_pending(_task) -> None:
+        for f in pending.values():
+            if not f.done():
+                f.set_exception(ConnectionError("connection closed"))
+
+    reader_task = ping_task = None
+    try:
+        await ws.send_bytes(signalr.HANDSHAKE)
+        reply = await ws.receive(timeout=10)
+        signalr.parse_handshake(reply.data)
+        print(f"  [{_mask(serial)}] handshake OK; subscribing…")
+
+        reader_task = asyncio.create_task(reader())
+        reader_task.add_done_callback(_fail_pending)
+        ping_task = asyncio.create_task(pinger())
+
+        err = await invoke(decode.COMBO_ELEMENT)
+        if err is not None:
+            print(f"  [{_mask(serial)}] subscription refused: {err}")
+            return 0
+        for element in decode.CATEGORIES:
+            try:
+                await invoke(element)
+            except (TimeoutError, asyncio.TimeoutError):
+                pass
+        print(f"  [{_mask(serial)}] subscribed; waiting for readings…\n")
+
+        deadline = loop.time() + seconds
+        while seen < count and loop.time() < deadline and not reader_task.done():
+            await asyncio.sleep(0.25)
     finally:
+        for task in (ping_task, reader_task):
+            if task is not None:
+                task.cancel()
+        await asyncio.gather(
+            *(t for t in (ping_task, reader_task) if t is not None),
+            return_exceptions=True)
         if not ws.closed:
             await ws.close()
     return seen

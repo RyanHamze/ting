@@ -131,19 +131,53 @@ class TingStream:
         last_data = time.monotonic()
         next_id = 0
 
-        async def invoke(target: str, element: str) -> str | None:
+        # A background reader drains the socket from the moment it opens, so the
+        # completion of InitializeStreaming (and the data that follows) is read
+        # while invoke() awaits it. Without this, invoke() deadlocks: nothing
+        # reads the reply until after invoke() returns.
+        async def read_loop() -> None:
+            nonlocal streamed, last_data
+            async for msg in ws:
+                if msg.type == aiohttp.WSMsgType.BINARY:
+                    for frame in signalr.decode(msg.data):
+                        if frame.kind == signalr.COMPLETION and frame.invocation_id in pending:
+                            fut = pending[frame.invocation_id]
+                            if not fut.done():
+                                fut.set_result(frame.error)
+                        elif frame.kind == signalr.CLOSE:
+                            raise ConnectionError(f"hub closed: {frame.error or 'no reason'}")
+                        elif frame.kind == signalr.INVOCATION and frame.target:
+                            if self._dispatch(serial, frame.target, frame.args or []):
+                                streamed = True
+                                last_data = time.monotonic()
+                elif msg.type == aiohttp.WSMsgType.ERROR:
+                    raise ConnectionError(f"websocket error: {ws.exception()}")
+            raise ConnectionError(f"websocket closed (code {ws.close_code})")
+
+        async def invoke(element: str) -> str | None:
             nonlocal next_id
+            if reader.done():
+                raise ConnectionError("reader ended before subscribe")
             next_id += 1
             inv = str(next_id)
             fut: asyncio.Future[str | None] = asyncio.get_running_loop().create_future()
             pending[inv] = fut
             args = [{"StationId": serial, "DataElement": element}, identity.api_key, identity.user_id]
-            await ws.send_bytes(signalr.invocation(inv, target, args))
+            await ws.send_bytes(signalr.invocation(inv, "InitializeStreaming", args))
             try:
                 return await asyncio.wait_for(fut, INVOKE_TIMEOUT)
             finally:
                 pending.pop(inv, None)
 
+        def _fail_pending(task: asyncio.Task) -> None:
+            exc = None if task.cancelled() else task.exception()
+            for fut in pending.values():
+                if not fut.done():
+                    fut.set_exception(exc or ConnectionError("reader ended"))
+
+        reader: asyncio.Task[None] | None = None
+        pinger: asyncio.Task[None] | None = None
+        stopper: asyncio.Task[bool] | None = None
         try:
             await ws.send_bytes(signalr.HANDSHAKE)
             reply = await ws.receive(timeout=HANDSHAKE_TIMEOUT)
@@ -151,41 +185,38 @@ class TingStream:
                 raise signalr.ProtocolError(f"handshake got {reply.type.name}")
             signalr.parse_handshake(reply.data)
 
+            reader = asyncio.create_task(read_loop())
+            reader.add_done_callback(_fail_pending)
             pinger = asyncio.create_task(self._ping(ws))
-            try:
-                # ComboBinaryData is required; the rest are best-effort.
-                error = await invoke("InitializeStreaming", decode.COMBO_ELEMENT)
-                if error is not None:
-                    raise _Refused(error)
-                for element in decode.CATEGORIES:
-                    try:
-                        await invoke("InitializeStreaming", element)
-                    except (TimeoutError, asyncio.TimeoutError):
-                        pass
-                self._mark(serial, True)
 
-                async for msg in ws:
-                    if msg.type == aiohttp.WSMsgType.BINARY:
-                        for frame in signalr.decode(msg.data):
-                            if frame.kind == signalr.COMPLETION and frame.invocation_id in pending:
-                                fut = pending[frame.invocation_id]
-                                if not fut.done():
-                                    fut.set_result(frame.error)
-                            elif frame.kind == signalr.CLOSE:
-                                raise ConnectionError(f"hub closed: {frame.error or 'no reason'}")
-                            elif frame.kind == signalr.INVOCATION and frame.target:
-                                if self._dispatch(serial, frame.target, frame.args or []):
-                                    streamed = True
-                                    last_data = time.monotonic()
-                            if time.monotonic() - last_data > STALE:
-                                raise ConnectionError("no data; stale")
-                    elif msg.type == aiohttp.WSMsgType.ERROR:
-                        raise ConnectionError(f"websocket error: {ws.exception()}")
-                raise ConnectionError(f"websocket closed (code {ws.close_code})")
-            finally:
-                pinger.cancel()
-                await asyncio.gather(pinger, return_exceptions=True)
+            # ComboBinaryData is required; the categorical streams are optional.
+            error = await invoke(decode.COMBO_ELEMENT)
+            if error is not None:
+                raise _Refused(error)
+            for element in decode.CATEGORIES:
+                try:
+                    await invoke(element)
+                except (TimeoutError, asyncio.TimeoutError):
+                    pass
+            self._mark(serial, True)
+
+            stopper = asyncio.ensure_future(self._stop.wait())
+            while True:
+                if time.monotonic() - last_data > STALE:
+                    raise ConnectionError("no data; stale")
+                done, _ = await asyncio.wait(
+                    {reader, stopper}, timeout=5, return_when=asyncio.FIRST_COMPLETED)
+                if stopper in done:
+                    return streamed
+                if reader in done:
+                    reader.result()  # re-raise whatever ended the reader
         finally:
+            for task in (pinger, reader, stopper):
+                if task is not None:
+                    task.cancel()
+            await asyncio.gather(
+                *(t for t in (pinger, reader, stopper) if t is not None),
+                return_exceptions=True)
             for fut in pending.values():
                 if not fut.done():
                     fut.set_exception(ConnectionError("connection closed"))
